@@ -1,0 +1,25 @@
+# Environment & Secrets
+.env
+.env.backup
+*.env.local
+
+# Python Virtual Environments & Caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.pytest_temp/
+*.egg-info/
+
+# Runtime Data & Databases
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & OS Artifacts
+*.log
+.DS_Store
+Thumbs.db

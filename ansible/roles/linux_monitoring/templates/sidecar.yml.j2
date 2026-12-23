@@ -1,0 +1,11 @@
+server_url: "{{ graylog_server_api_url }}"
+server_api_token: "{{ graylog_sidecar_api_token }}"
+node_name: "{{ inventory_hostname }}"
+tags:
+  - linux
+  - filebeat
+update_interval: 10
+tls_skip_verify: false
+send_status: true
+collector_binaries_whitelist:
+  - /usr/share/filebeat/bin/filebeat

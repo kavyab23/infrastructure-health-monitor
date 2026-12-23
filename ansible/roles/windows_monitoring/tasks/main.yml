@@ -1,0 +1,27 @@
+---
+- name: Configure Zabbix Agent 2 on Windows
+  ansible.windows.win_template:
+    src: zabbix_agent2.conf.j2
+    dest: C:\Program Files\Zabbix Agent 2\zabbix_agent2.conf
+  notify: Restart Zabbix Agent 2
+
+- name: Configure Graylog Sidecar on Windows
+  ansible.windows.win_template:
+    src: sidecar.yml.j2
+    dest: C:\Program Files\Graylog\sidecar\sidecar.yml
+  notify: Restart Graylog Sidecar
+
+- name: Configure Winlogbeat for Windows Event Logs
+  ansible.windows.win_template:
+    src: winlogbeat.yml.j2
+    dest: C:\Program Files\Graylog\sidecar\winlogbeat.yml
+  notify: Restart Winlogbeat
+
+- name: Ensure Windows monitoring services are running
+  ansible.windows.win_service:
+    name: "{{ item }}"
+    state: started
+    start_mode: auto
+  loop:
+    - Zabbix Agent 2
+    - graylog-sidecar

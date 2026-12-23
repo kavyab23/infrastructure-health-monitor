@@ -1,0 +1,160 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: infra_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-infra_health}
+      POSTGRES_USER: ${POSTGRES_USER:-infra_monitor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-db-password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-infra_monitor} -d ${POSTGRES_DB:-infra_health}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: infra_ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: infra_grafana
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-infra_health}
+      POSTGRES_USER: ${POSTGRES_USER:-infra_monitor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-db-password}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: infra_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-infra_monitor}:${POSTGRES_PASSWORD:-change-me-db-password}@postgres:5432/${POSTGRES_DB:-infra_health}
+      OLLAMA_BASE_URL: http://ollama:11434
+      ZABBIX_URL: http://zabbix-web:8080/api_jsonrpc.php
+      GRAYLOG_URL: http://graylog:9000/api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./runbooks:/app/runbooks
+      - backend_data:/app/data
+
+  # --- Optional Live Zabbix & Graylog Stack (start with: docker compose --profile live-monitoring up -d) ---
+  zabbix-postgres:
+    image: postgres:16-alpine
+    profiles: ["live-monitoring"]
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: zabbix_password
+      POSTGRES_DB: zabbix
+    volumes:
+      - zabbix_db_data:/var/lib/postgresql/data
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    profiles: ["live-monitoring"]
+    depends_on:
+      - zabbix-postgres
+    environment:
+      DB_SERVER_HOST: zabbix-postgres
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: zabbix_password
+      POSTGRES_DB: zabbix
+    ports:
+      - "10051:10051"
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    profiles: ["live-monitoring"]
+    depends_on:
+      - zabbix-server
+      - zabbix-postgres
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      DB_SERVER_HOST: zabbix-postgres
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: zabbix_password
+      POSTGRES_DB: zabbix
+      PHP_TZ: UTC
+    ports:
+      - "8080:8080"
+
+  mongodb:
+    image: mongo:7.0
+    profiles: ["live-monitoring"]
+    volumes:
+      - graylog_mongo_data:/data/db
+
+  opensearch:
+    image: opensearchproject/opensearch:2.15.0
+    profiles: ["live-monitoring"]
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - graylog_opensearch_data:/usr/share/opensearch/data
+
+  graylog:
+    image: graylog/graylog:6.0
+    profiles: ["live-monitoring"]
+    depends_on:
+      - mongodb
+      - opensearch
+    environment:
+      GRAYLOG_PASSWORD_SECRET: ${GRAYLOG_PASSWORD_SECRET:-somepasswordpepperminimum16chars}
+      GRAYLOG_ROOT_PASSWORD_SHA2: ${GRAYLOG_ROOT_PASSWORD_SHA2:-8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918}
+      GRAYLOG_HTTP_EXTERNAL_URI: http://localhost:9000/
+      GRAYLOG_MONGODB_URI: mongodb://mongodb:27017/graylog
+      GRAYLOG_ELASTICSEARCH_HOSTS: http://opensearch:9200
+    ports:
+      - "9000:9000"
+      - "5044:5044"
+      - "1514:1514/udp"
+    volumes:
+      - graylog_data:/usr/share/graylog/data
+
+volumes:
+  postgres_data:
+  ollama_data:
+  grafana_data:
+  backend_data:
+  zabbix_db_data:
+  graylog_mongo_data:
+  graylog_opensearch_data:
+  graylog_data:

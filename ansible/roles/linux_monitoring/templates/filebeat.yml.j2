@@ -1,0 +1,14 @@
+filebeat.inputs:
+  - type: filestream
+    id: linux-syslog
+    paths:
+      - /var/log/syslog
+      - /var/log/messages
+      - /var/log/auth.log
+    fields:
+      os_type: linux
+      collector: filebeat
+    fields_under_root: true
+
+output.logstash:
+  hosts: ["{{ graylog_beats_host }}"]

@@ -1,0 +1,15 @@
+---
+- name: Restart zabbix-agent2
+  ansible.builtin.service:
+    name: zabbix-agent2
+    state: restarted
+
+- name: Restart graylog-sidecar
+  ansible.builtin.service:
+    name: graylog-sidecar
+    state: restarted
+
+- name: Restart filebeat
+  ansible.builtin.service:
+    name: filebeat
+    state: restarted

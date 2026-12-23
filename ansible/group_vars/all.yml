@@ -1,0 +1,8 @@
+---
+zabbix_server_host: "10.20.0.10"
+zabbix_listen_port: 10050
+graylog_server_api_url: "http://10.20.0.10:9000/api/"
+graylog_beats_host: "10.20.0.10:5044"
+# Supply vault-encrypted or env-sourced token at runtime:
+# ansible-playbook -e "graylog_sidecar_api_token=$GRAYLOG_SIDECAR_TOKEN" playbooks/deploy_agents.yml
+graylog_sidecar_api_token: "{{ lookup('env', 'GRAYLOG_SIDECAR_TOKEN') }}"

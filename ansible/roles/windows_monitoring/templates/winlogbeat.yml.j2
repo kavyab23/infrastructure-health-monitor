@@ -1,0 +1,13 @@
+winlogbeat.event_logs:
+  - name: Application
+    ignore_older: 24h
+    level: critical, error, warning
+  - name: System
+    ignore_older: 24h
+    level: critical, error, warning
+  - name: Security
+    ignore_older: 24h
+    event_id: 4625, 4740
+
+output.logstash:
+  hosts: ["{{ graylog_beats_host }}"]

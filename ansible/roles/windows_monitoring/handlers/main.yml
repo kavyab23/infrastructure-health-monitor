@@ -1,0 +1,15 @@
+---
+- name: Restart Zabbix Agent 2
+  ansible.windows.win_service:
+    name: Zabbix Agent 2
+    state: restarted
+
+- name: Restart Graylog Sidecar
+  ansible.windows.win_service:
+    name: graylog-sidecar
+    state: restarted
+
+- name: Restart Winlogbeat
+  ansible.windows.win_service:
+    name: winlogbeat
+    state: restarted

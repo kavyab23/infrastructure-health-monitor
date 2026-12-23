@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Infrastructure Health Report - {{ report_date }}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f9; color: #1f2937; margin: 0; padding: 24px; }
+    .container { max-width: 1080px; margin: 0 auto; background: #ffffff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); padding: 28px 32px; }
+    h1 { margin: 0 0 6px; font-size: 24px; color: #111827; }
+    .subtitle { color: #6b7280; font-size: 14px; margin-bottom: 24px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 24px; }
+    .kpi { padding: 14px; border-radius: 8px; background: #f9fafb; border: 1px solid #e5e7eb; text-align: center; }
+    .kpi .value { font-size: 26px; font-weight: 700; }
+    .kpi .label { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 4px; }
+    .kpi.healthy .value { color: #059669; }
+    .kpi.at-risk .value { color: #d97706; }
+    .kpi.critical .value { color: #dc2626; }
+    .kpi.offline .value { color: #7c3aed; }
+    .summary-box { background: #eff6ff; border-left: 4px solid #2563eb; padding: 14px 18px; border-radius: 6px; margin-bottom: 26px; }
+    h2 { font-size: 18px; margin: 28px 0 12px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; color: #111827; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 18px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+    th { background: #f9fafb; font-weight: 600; color: #374151; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+    .badge-critical { background: #fee2e2; color: #991b1b; }
+    .badge-high, .badge-at_risk { background: #fef3c7; color: #92400e; }
+    .badge-medium { background: #e0f2fe; color: #075985; }
+    .badge-low, .badge-healthy { background: #d1fae5; color: #065f46; }
+    .badge-offline { background: #ede9fe; color: #5b21b6; }
+    .rec-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; background: #fafafa; }
+    .rec-card h3 { margin: 0 0 6px; font-size: 15px; }
+    .rec-card ul { margin: 8px 0 6px 20px; padding: 0; }
+    .footer { margin-top: 28px; font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Daily Infrastructure Health Report</h1>
+    <div class="subtitle">Report Date: {{ report_date }} &bull; Generated at {{ generated_at }} UTC &bull; Human approval required before executing any remediation</div>
+
+    <div class="kpi-grid">
+      <div class="kpi"><div class="value">{{ total_servers }}</div><div class="label">Total Servers</div></div>
+      <div class="kpi healthy"><div class="value">{{ healthy_servers }}</div><div class="label">Healthy</div></div>
+      <div class="kpi at-risk"><div class="value">{{ at_risk_servers }}</div><div class="label">At Risk</div></div>
+      <div class="kpi critical"><div class="value">{{ critical_servers }}</div><div class="label">Critical</div></div>
+      <div class="kpi offline"><div class="value">{{ offline_servers }}</div><div class="label">Offline / Stale</div></div>
+    </div>
+
+    <div class="summary-box">
+      <strong>Executive Summary:</strong> {{ executive_summary }}
+    </div>
+
+    <h2>Server Health Overview</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Hostname</th>
+          <th>OS</th>
+          <th>Status</th>
+          <th>Risk Score</th>
+          <th>CPU Avg/Max</th>
+          <th>Mem Avg/Max</th>
+          <th>Disk Max</th>
+          <th>Avail %</th>
+          <th>Errors (24h)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in health_records %}
+        <tr>
+          <td><strong>{{ s.hostname }}</strong></td>
+          <td>{{ s.os_type }}</td>
+          <td><span class="badge badge-{{ s.overall_status }}">{{ s.overall_status }}</span></td>
+          <td>{{ "%.1f"|format(s.risk_score) }}</td>
+          <td>{{ s.cpu_avg_24h if s.cpu_avg_24h is not none else "N/A" }}% / {{ s.cpu_max_24h if s.cpu_max_24h is not none else "N/A" }}%</td>
+          <td>{{ s.memory_avg_24h if s.memory_avg_24h is not none else "N/A" }}% / {{ s.memory_max_24h if s.memory_max_24h is not none else "N/A" }}%</td>
+          <td>{{ s.disk_max_pct if s.disk_max_pct is not none else "N/A" }}%</td>
+          <td>{{ "%.1f"|format(s.availability_pct) }}%</td>
+          <td>{{ s.error_count_24h }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9">No server health records available for this date.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h2>Detected Anomalies &amp; Evidence ({{ anomalies|length }})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Hostname</th>
+          <th>Severity</th>
+          <th>Source</th>
+          <th>Current vs Baseline</th>
+          <th>Method</th>
+          <th>Evidence</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in anomalies %}
+        <tr>
+          <td><strong>{{ a.hostname }}</strong></td>
+          <td><span class="badge badge-{{ a.severity|lower }}">{{ a.severity }}</span></td>
+          <td>{{ a.metric_or_source }}</td>
+          <td>{{ a.current_value }}<br /><small>Baseline: {{ a.expected_baseline }}</small></td>
+          <td>{{ a.detection_method }}{% if a.is_forecast %} <em>(Estimate)</em>{% endif %}</td>
+          <td>{{ a.evidence }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6">No anomalies detected in the last 24 hours.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h2>AI-Grounded Preventive Recommendations ({{ recommendations|length }})</h2>
+    {% for r in recommendations %}
+    <div class="rec-card">
+      <h3>{{ r.hostname }} &mdash; <span class="badge badge-{{ r.risk_rank|lower }}">{{ r.risk_rank }}</span> ({{ r.approval_status }})</h3>
+      <p>{{ r.explanation }}</p>
+      <strong>Preventive Actions:</strong>
+      <ul>
+        {% for act in r.preventive_actions %}
+        <li>{{ act }}</li>
+        {% endfor %}
+      </ul>
+      <small>
+        Runbook Citations:
+        {% if r.has_matching_runbook %}{{ r.runbook_citations|join(", ") }}{% else %}No matching runbook in knowledge base{% endif %}
+        &bull; Model: {{ r.model_used }}
+      </small>
+    </div>
+    {% else %}
+    <p>No AI recommendations generated for this period.</p>
+    {% endfor %}
+
+    <div class="footer">
+      Generated by AI-Powered Infrastructure Health Monitoring System. All corrective actions require explicit human engineer approval.
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,53 @@
+---
+- name: Install Zabbix Agent 2 and Filebeat packages (Debian/Ubuntu)
+  ansible.builtin.apt:
+    name:
+      - zabbix-agent2
+      - filebeat
+    state: present
+    update_cache: true
+  when: ansible_os_family == "Debian"
+
+- name: Install Zabbix Agent 2 and Filebeat packages (RHEL/Rocky)
+  ansible.builtin.dnf:
+    name:
+      - zabbix-agent2
+      - filebeat
+    state: present
+  when: ansible_os_family == "RedHat"
+
+- name: Configure Zabbix Agent 2
+  ansible.builtin.template:
+    src: zabbix_agent2.conf.j2
+    dest: /etc/zabbix/zabbix_agent2.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart zabbix-agent2
+
+- name: Configure Graylog Sidecar
+  ansible.builtin.template:
+    src: sidecar.yml.j2
+    dest: /etc/graylog/sidecar/sidecar.yml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart graylog-sidecar
+
+- name: Configure Filebeat collector for Linux system logs
+  ansible.builtin.template:
+    src: filebeat.yml.j2
+    dest: /etc/filebeat/filebeat.yml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart filebeat
+
+- name: Ensure monitoring services are enabled and started
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - zabbix-agent2
+    - filebeat
